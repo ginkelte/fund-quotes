@@ -3,7 +3,7 @@
   "name": "FM IT NOW S&P IPSA",
   "currency": "CLP",
   "source": "dividendera:CFMITNIPSA",
-  "updated": "2026-12-10",
+  "updated": "2026-12-11",
   "data": [
     {
       "date": "2026-05-04",
@@ -616,6 +616,10 @@
     {
       "date": "2026-12-10",
       "close": 4890.7
+    },
+    {
+      "date": "2026-12-11",
+      "close": 4936.9
     }
   ]
 }
