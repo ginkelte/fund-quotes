@@ -3,7 +3,7 @@
   "name": "FI Independencia Rentas Inmobiliarias",
   "currency": "CLP",
   "source": "dividendera:CFINRENTAS",
-  "updated": "2026-12-15",
+  "updated": "2026-12-17",
   "data": [
     {
       "date": "2026-04-30",
@@ -632,6 +632,14 @@
     {
       "date": "2026-12-15",
       "close": 2027.634
+    },
+    {
+      "date": "2026-12-16",
+      "close": 2021.913
+    },
+    {
+      "date": "2026-12-17",
+      "close": 1992.659
     }
   ]
 }
