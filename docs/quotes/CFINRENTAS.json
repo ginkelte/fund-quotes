@@ -3,7 +3,7 @@
   "name": "FI Independencia Rentas Inmobiliarias",
   "currency": "CLP",
   "source": "aindependencia:bolsa",
-  "updated": "2026-12-18",
+  "updated": "2026-12-21",
   "data": [
     {
       "date": "2026-04-30",
@@ -644,6 +644,10 @@
     {
       "date": "2026-12-18",
       "close": 1990.82
+    },
+    {
+      "date": "2026-12-21",
+      "close": 1961.63
     }
   ]
 }
