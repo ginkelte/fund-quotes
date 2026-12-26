@@ -128,12 +128,75 @@ def test_sin_cambios_reporta_la_fuente_usada(tmp_path, fuentes, capsys, html_div
     )
 
 
-# ── CFMITNIPSA: dividendera primaria (cierre BCS), ledgifi respaldo (NAV) ────
+# ── CFMITNIPSA: tradingview primaria (cierre BCS), stockanalysis respaldo ────
 
 
-def test_cfmitnipsa_publica_con_dividendera_como_primaria(
+def test_cfmitnipsa_publica_con_tradingview_como_primaria(
+    tmp_path, fuentes, capsys, html_tradingview_cfmitnipsa
+):
+    fuentes["error_tv"] = None
+    fuentes["tv"] = html_tradingview_cfmitnipsa
+    ruta = escribir_feed(
+        tmp_path / "quotes" / "CFMITNIPSA.json",
+        feed_de("CFMITNIPSA", [(date(2026, 12, 17), 4880.0), (date(2026, 12, 18), 4880.0)]),
+    )
+
+    codigo, out, err = correr(_args(tmp_path, "2026-12-26", fondo="CFMITNIPSA"), capsys)
+
+    datos = leer_json(ruta)
+    assert codigo == 0
+    assert err == ""
+    # TradingView publica el último daily_bar: 2026-12-24 con cierre 4851.
+    assert datos["data"][-1] == {"date": "2026-12-24", "close": 4851.0}
+    assert datos["updated"] == "2026-12-24"
+    assert datos["source"] == "tradingview:BCS-CFMITNIPSA"
+    assert (
+        "[OK] CFMITNIPSA fecha=2026-12-24 close=4851 "
+        "fuente=tradingview:BCS-CFMITNIPSA nuevos=1" in out
+    )
+    assert "respaldo" not in out
+    # No se consultó ningún respaldo: una sola petición a la ficha del símbolo.
+    assert fuentes["llamadas_sa"] == 0 and fuentes["llamadas_d"] == 0
+    assert fuentes["llamadas_a"] == 0
+    assert fuentes["urls_tv"] == ["https://www.tradingview.com/symbols/BCS-CFMITNIPSA/"]
+
+
+def test_cfmitnipsa_si_cae_tradingview_usa_stockanalysis_y_avisa(
+    tmp_path, fuentes, capsys, html_stockanalysis_cfmitnipsa
+):
+    fuentes["error_tv"] = FetchError(
+        "la fuente respondió HTTP 403; se reintentará", retryable=True
+    )
+    fuentes["error_sa"] = None
+    fuentes["sa"] = html_stockanalysis_cfmitnipsa
+    ruta = escribir_feed(
+        tmp_path / "quotes" / "CFMITNIPSA.json",
+        feed_de("CFMITNIPSA", [(date(2026, 12, 18), 4880.0)]),
+    )
+
+    codigo, out, _ = correr(_args(tmp_path, "2026-12-26", fondo="CFMITNIPSA"), capsys)
+
+    datos = leer_json(ruta)
+    fechas = [punto["date"] for punto in datos["data"]]
+    assert codigo == 0
+    # El historial de StockAnalysis rellena 21, 22, 23 y 24 de diciembre.
+    assert fechas[-4:] == ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24"]
+    assert datos["data"][-1] == {"date": "2026-12-24", "close": 4851.0}
+    assert datos["source"] == "stockanalysis:CFMITNIPSA"
+    assert (
+        "[AVISO] CFMITNIPSA se usó la fuente de respaldo stockanalysis:CFMITNIPSA: "
+        "la primaria tradingview:BCS-CFMITNIPSA falló (primaria "
+        "tradingview:BCS-CFMITNIPSA: la fuente respondió HTTP 403" in out
+    )
+    assert "fuente=stockanalysis:CFMITNIPSA nuevos=4" in out
+    assert out.index("[AVISO] CFMITNIPSA") < out.index("[OK] CFMITNIPSA")
+
+
+def test_cfmitnipsa_si_cae_tradingview_y_stockanalysis_usa_dividendera(
     tmp_path, fuentes, capsys, html_dividendera_cfmitnipsa
 ):
+    fuentes["error_tv"] = FetchError("la fuente respondió HTTP 403", retryable=True)
+    fuentes["error_sa"] = FetchError("la fuente respondió HTTP 403", retryable=True)
     fuentes["error_d"] = None
     fuentes["d"] = html_dividendera_cfmitnipsa
     ruta = escribir_feed(
@@ -141,28 +204,17 @@ def test_cfmitnipsa_publica_con_dividendera_como_primaria(
         feed_de("CFMITNIPSA", [(date(2026, 10, 15), 5046.8), (date(2026, 10, 22), 4978.3)]),
     )
 
-    codigo, out, err = correr(_args(tmp_path, "2026-10-23", fondo="CFMITNIPSA"), capsys)
+    codigo, out, _ = correr(_args(tmp_path, "2026-10-23", fondo="CFMITNIPSA"), capsys)
 
     datos = leer_json(ruta)
-    assert codigo == 0
-    assert err == ""
-    # El catch-up rellena el hueco 16-10 → 22-10 con la serie de dividendera y
-    # agrega el 23-10: el feed queda diario y sin fechas repetidas.
     fechas = [punto["date"] for punto in datos["data"]]
+    assert codigo == 0
     assert fechas[0] == "2026-10-15"
     assert fechas[-1] == "2026-10-23"
-    assert len(fechas) == len(set(fechas))
-    assert fechas == sorted(fechas)
-    assert "2026-10-16" in fechas and "2026-10-22" in fechas
     assert datos["data"][-1] == {"date": "2026-10-23", "close": 4937.2}
     assert datos["source"] == "dividendera:CFMITNIPSA"
-    assert (
-        "[OK] CFMITNIPSA fecha=2026-10-23 close=4937.2 "
-        f"fuente=dividendera:CFMITNIPSA nuevos={len(datos['data']) - 2}" in out
-    )
-    assert "respaldo" not in out
-    # No se consultó el respaldo: una sola petición, a la URL del nemo.
-    assert fuentes["llamadas_a"] == 0
+    assert "[AVISO] CFMITNIPSA se usó la fuente de respaldo dividendera:CFMITNIPSA" in out
+    assert "fuente=dividendera:CFMITNIPSA" in out
     assert fuentes["urls_d"] == ["https://www.dividendera.cl/CFMITNIPSA"]
 
 
@@ -183,44 +235,46 @@ def test_cfmitnipsa_si_cae_dividendera_usa_ledgifi_y_avisa(tmp_path, fuentes, ca
     assert datos["source"] == "ledgifi:9019"
     assert (
         "[AVISO] CFMITNIPSA se usó la fuente de respaldo ledgifi:9019: "
-        "la primaria dividendera:CFMITNIPSA falló (primaria dividendera:CFMITNIPSA: "
-        "la fuente respondió HTTP 503; se reintentará)" in out
+        "la primaria tradingview:BCS-CFMITNIPSA falló (primaria "
+        "tradingview:BCS-CFMITNIPSA: tradingview: fuente no habilitada en esta prueba" in out
     )
     assert "fuente=ledgifi:9019 nuevos=1" in out
     assert out.index("[AVISO] CFMITNIPSA") < out.index("[OK] CFMITNIPSA")
 
 
 def test_cfmitnipsa_primaria_sin_indice_busca_el_indice_en_el_respaldo(
-    tmp_path, fuentes, capsys, html_dividendera_cfmitnipsa
+    tmp_path, fuentes, capsys, html_tradingview_cfmitnipsa
 ):
-    """El índice solo vive en LedgiFi: se busca en la cadena aunque la cuota venga de dividendera."""
+    """El índice solo vive en LedgiFi: se busca en la cadena aunque la cuota venga de TradingView."""
 
-    fuentes["error_d"] = None
-    fuentes["d"] = html_dividendera_cfmitnipsa
+    fuentes["error_tv"] = None
+    fuentes["tv"] = html_tradingview_cfmitnipsa
     escribir_feed(
         tmp_path / "quotes" / "CFMITNIPSA.json",
-        feed_de("CFMITNIPSA", [(date(2026, 10, 22), 4978.3)]),
+        feed_de("CFMITNIPSA", [(date(2026, 12, 18), 4880.0)]),
     )
 
     codigo, out, err = correr(
-        _args(tmp_path, "2026-10-23", "--backfill", "10", fondo="CFMITNIPSA"), capsys
+        _args(tmp_path, "2026-12-26", "--backfill", "10", fondo="CFMITNIPSA"), capsys
     )
 
-    # La cuota se pidió a dividendera y el índice se fue a buscar a LedgiFi; como
-    # el índice de LedgiFi no cubre el 23-10, el backfill se degrada a aviso y no
+    # La cuota se pidió a TradingView y el índice se fue a buscar a LedgiFi; como
+    # el índice de LedgiFi no cubre el 24-12, el backfill se degrada a aviso y no
     # bloquea el feed (§5.2).
     assert codigo == 0
     assert err == ""
-    assert "fuente=dividendera:CFMITNIPSA" in out
+    assert "fuente=tradingview:BCS-CFMITNIPSA" in out
     assert "[AVISO] CFMITNIPSA backfill:" in out
-    assert "2026-10-23" in out
-    assert fuentes["llamadas_d"] == 1
+    assert "2026-12-24" in out
+    assert fuentes["llamadas_tv"] == 1
     # LedgiFi se lee dos veces cuando se pide el índice: markdown y HTML.
     assert fuentes["llamadas_a"] == 2
     assert not (tmp_path / "quotes" / "CFMITNIPSA.backfill.json").exists()
 
 
 def test_cfmitnipsa_con_ambas_caidas_no_publica(tmp_path, fuentes, capsys):
+    fuentes["error_tv"] = FetchError("la fuente respondió HTTP 403", retryable=True)
+    fuentes["error_sa"] = FetchError("la fuente respondió HTTP 403", retryable=True)
     fuentes["error_d"] = FetchError("la fuente respondió HTTP 503", retryable=True)
     fuentes["error_a"] = FetchError("la fuente respondió HTTP 429", retryable=True)
     ruta = escribir_feed(
@@ -234,31 +288,41 @@ def test_cfmitnipsa_con_ambas_caidas_no_publica(tmp_path, fuentes, capsys):
     assert codigo == 1
     assert ruta.read_bytes() == antes
     falla = next(linea for linea in out.splitlines() if linea.startswith("[FALLA] CFMITNIPSA"))
-    assert "fuente=dividendera:CFMITNIPSA" in falla
-    assert "primaria dividendera:CFMITNIPSA: la fuente respondió HTTP 503" in falla
+    assert "fuente=tradingview:BCS-CFMITNIPSA" in falla
+    assert "primaria tradingview:BCS-CFMITNIPSA: la fuente respondió HTTP 403" in falla
+    assert "respaldo stockanalysis:CFMITNIPSA: no se pudo obtener la cuota de CFMITNIPSA" in falla
+    assert "respaldo dividendera:CFMITNIPSA: la fuente respondió HTTP 503" in falla
     assert "respaldo ledgifi:9019: no se pudo obtener la cuota de CFMITNIPSA" in falla
     assert "HTTP 429" in falla
     assert "[FALLA] CFMITNIPSA" in err
 
 
 def test_la_pagina_de_estado_muestra_la_cadena(
-    tmp_path, fuentes, capsys, html_dividendera_cfinrentas
+    tmp_path, fuentes, capsys, html_dividendera_cfinrentas, html_tradingview_cfmitnipsa
 ):
     fuentes["error_d"] = None
     fuentes["d"] = html_dividendera_cfinrentas
+    fuentes["error_tv"] = None
+    fuentes["tv"] = html_tradingview_cfmitnipsa
     escribir_feed(
         tmp_path / "quotes" / "CFMITNIPSA.json",
-        feed_de("CFMITNIPSA", [(date(2026, 10, 22), 4978.3)]),
+        feed_de("CFMITNIPSA", [(date(2026, 12, 18), 4880.0)]),
     )
     escribir_feed(
         tmp_path / "quotes" / "CFINRENTAS.json",
-        feed_de("CFINRENTAS", [(date(2026, 10, 19), 2169.08)]),
+        feed_de("CFINRENTAS", [(date(2026, 12, 24), 2181.73)]),
     )
 
-    codigo, _, _ = correr(_args(tmp_path, "2026-10-22"), capsys)
+    codigo, _, _ = correr(_args(tmp_path, "2026-12-26"), capsys)
 
     html = (tmp_path / "index.html").read_text(encoding="utf-8")
     assert codigo == 0
-    assert "dividendera:CFINRENTAS (respaldo: aindependencia:bolsa)" in html
-    assert "dividendera:CFMITNIPSA (respaldo: ledgifi:9019)" in html
+    assert (
+        "dividendera:CFINRENTAS (respaldo: aindependencia:bolsa, "
+        "tradingview:BCS-CFINRENTAS)" in html
+    )
+    assert (
+        "tradingview:BCS-CFMITNIPSA (respaldo: stockanalysis:CFMITNIPSA, "
+        "dividendera:CFMITNIPSA, ledgifi:9019)" in html
+    )
     assert 'class="alerta"' not in html

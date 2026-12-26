@@ -45,6 +45,20 @@ def html_dividendera_cfmitnipsa() -> str:
     return (FIXTURES / "dividendera_CFMITNIPSA.html").read_text(encoding="utf-8")
 
 
+@pytest.fixture(scope="session")
+def html_tradingview_cfmitnipsa() -> str:
+    """Recorte verbatim de https://www.tradingview.com/symbols/BCS-CFMITNIPSA/."""
+
+    return (FIXTURES / "tradingview_CFMITNIPSA.html").read_text(encoding="utf-8")
+
+
+@pytest.fixture(scope="session")
+def html_stockanalysis_cfmitnipsa() -> str:
+    """Recorte verbatim de https://stockanalysis.com/quote/snse/CFMITNIPSA/history/."""
+
+    return (FIXTURES / "stockanalysis_CFMITNIPSA.html").read_text(encoding="utf-8")
+
+
 @pytest.fixture(autouse=True)
 def raiz_repo_temporal(tmp_path, monkeypatch):
     """Autoriza ``tmp_path`` como raíz del repo: los tests escriben ahí (§9)."""
@@ -56,31 +70,55 @@ def raiz_repo_temporal(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def fuentes(monkeypatch, html_ledgifi, html_independencia):
+def fuentes(
+    monkeypatch,
+    html_ledgifi,
+    html_independencia,
+    html_tradingview_cfmitnipsa,
+    html_stockanalysis_cfmitnipsa,
+):
     """Reemplaza la descarga real por los fixtures guardados.
 
-    ``d`` es dividendera, la primaria de CFINRENTAS: por defecto **falla** para que
-    las pruebas anteriores a su incorporación sigan ejercitando el camino de
-    respaldo (aindependencia). Las pruebas que quieren la primaria hacen
-    ``fuentes["error_d"] = None`` y ``fuentes["d"] = <fixture>``.
+    ``d`` es dividendera; ``tv`` TradingView y ``sa`` StockAnalysis. Por defecto
+    TradingView, StockAnalysis y dividendera **fallan**, para que las pruebas
+    heredadas sigan ejercitando el camino de respaldo (aindependencia/LedgiFi).
+    Las pruebas que quieren una fuente específica ponen su ``error_*`` en
+    ``None`` y su fixture en ``tv``/``sa``/``d``.
     """
 
     from fund_quotes.fetch import FetchError
-    from fund_quotes.sources import aindependencia, dividendera, ledgifi
+    from fund_quotes.sources import (
+        aindependencia,
+        dividendera,
+        ledgifi,
+        stockanalysis,
+        tradingview,
+    )
 
     estado = {
         "a": html_ledgifi,
         "b": html_independencia,
         "d": None,
+        "tv": html_tradingview_cfmitnipsa,
+        "sa": html_stockanalysis_cfmitnipsa,
         "error_a": None,
         "error_b": None,
         "error_d": FetchError(
             "dividendera: fuente no habilitada en esta prueba (se usa el respaldo)"
         ),
+        "error_tv": FetchError(
+            "tradingview: fuente no habilitada en esta prueba (se usa el respaldo)"
+        ),
+        "error_sa": FetchError(
+            "stockanalysis: fuente no habilitada en esta prueba (se usa el respaldo)"
+        ),
         "llamadas_a": 0,
         "llamadas_b": 0,
         "llamadas_d": 0,
+        "llamadas_tv": 0,
+        "llamadas_sa": 0,
         "urls_d": [],
+        "urls_tv": [],
     }
 
     def falso_a(*args, **kwargs):
@@ -103,9 +141,24 @@ def fuentes(monkeypatch, html_ledgifi, html_independencia):
         assert estado["d"] is not None, "falta el fixture de dividendera"
         return estado["d"]
 
+    def falso_tv(url, *args, **kwargs):
+        estado["llamadas_tv"] += 1
+        estado["urls_tv"].append(url)
+        if estado["error_tv"] is not None:
+            raise estado["error_tv"]
+        return estado["tv"]
+
+    def falso_sa(url, *args, **kwargs):
+        estado["llamadas_sa"] += 1
+        if estado["error_sa"] is not None:
+            raise estado["error_sa"]
+        return estado["sa"]
+
     monkeypatch.setattr(ledgifi, "fetch_text", falso_a)
     monkeypatch.setattr(aindependencia, "fetch_text", falso_b)
     monkeypatch.setattr(dividendera, "fetch_text", falso_d)
+    monkeypatch.setattr(tradingview, "fetch_text", falso_tv)
+    monkeypatch.setattr(stockanalysis, "fetch_text", falso_sa)
     return estado
 
 

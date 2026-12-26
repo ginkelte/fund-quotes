@@ -170,7 +170,7 @@ def test_ac05_si_una_fuente_cae_se_publica_la_otra(tmp_path, fuentes, capsys):
         "close": 2181.18,
     }
     assert ruta_a.read_bytes() == antes_a
-    assert "[FALLA] CFMITNIPSA fuente=dividendera:CFMITNIPSA" in out
+    assert "[FALLA] CFMITNIPSA fuente=tradingview:BCS-CFMITNIPSA" in out
     assert "[FALLA] CFMITNIPSA" in err
     assert "[OK] CFINRENTAS" in out
 
