@@ -10,12 +10,13 @@ Dos archivos JSON con la serie de cuotas de cada fondo:
 
 | Fondo | Ticker | RUN | Fuente primaria | Respaldo |
 |---|---|---|---|---|
-| FM IT NOW S&P IPSA (Itaú AGF) | `CFMITNIPSA` | 9019-0 | `dividendera.cl` (cierre bursátil BCS) | LedgiFi (`ledgifi.com/chile/fondos/fondo/9019`, valor cuota oficial) |
-| FI Independencia Rentas Inmobiliarias | `CFINRENTAS` | 7014-9 | `dividendera.cl` (cierre bursátil BCS) | Administradora Independencia (`aindependencia.cl/fondos/`, serie BOLSA) |
+| FM IT NOW S&P IPSA (Itaú AGF) | `CFMITNIPSA` | 9019-0 | TradingView (`tradingview.com/symbols/BCS-CFMITNIPSA/`, cierre bursátil BCS) | StockAnalysis (`stockanalysis.com/quote/snse/CFMITNIPSA/`, historial diario); luego `dividendera.cl` y LedgiFi (valor cuota oficial) |
+| FI Independencia Rentas Inmobiliarias | `CFINRENTAS` | 7014-9 | `dividendera.cl` (cierre bursátil BCS) | Administradora Independencia (`aindependencia.cl/fondos/`, serie BOLSA); luego TradingView (`BCS-CFINRENTAS`) |
 
 > **Nota sobre la base de precio.** El feed usa el **cierre bursátil** de la Bolsa de Santiago, que es
 > exactamente la serie que Portfolio Performance ya tenía vía Yahoo. El *valor cuota* oficial que publica
-> LedgiFi puede diferir en ~0,15%; se mantiene como respaldo y fuente de contraste, no como primaria.
+> LedgiFi puede diferir en ~0,15%; se mantiene al final de la cadena de `CFMITNIPSA` (y como única
+> fuente del índice para `--backfill`), no como primaria.
 
 > **Cadenas de fuente.** Cada fondo define una fuente **primaria** y una de **respaldo**. Si la primaria
 > falla o cambia de layout, el pipeline usa la de respaldo, publica igual y deja `[AVISO]` indicando qué
@@ -181,6 +182,9 @@ fund-quotes/
 │   ├── guards.py             # anomalía >5%, fechas implausibles, feed corrupto
 │   ├── status_page.py        # docs/index.html autocontenido
 │   └── sources/
+│       ├── tradingview.py    # CFMITNIPSA (daily_bar, primaria)
+│       ├── stockanalysis.py  # CFMITNIPSA (historial diario, respaldo)
+│       ├── dividendera.py    # CFINRENTAS (serie BCS completa; 3ra de CFMITNIPSA)
 │       ├── ledgifi.py        # CFMITNIPSA (serie UNICA) + índice para el backfill
 │       └── aindependencia.py # CFINRENTAS (serie BOLSA, fecha en UTC)
 ├── docs/

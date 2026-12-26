@@ -3,13 +3,13 @@ spec-id: fund-quotes
 id: fund-quotes
 title: Feed de cotizaciones diarias para dos fondos chilenos
 status: draft
-version: 1.2.0
+version: 1.3.0
 layer: data
 tags: [cotizaciones, fondos, chile, portfolio-performance, github-pages, append-only]
 acceptance: specs/fund-quotes.feature
 owner: Vichoko
 created: 2026-10-19
-updated: 2026-10-24
+updated: 2026-12-26
 ---
 
 # Feed de cotizaciones diarias — dos fondos chilenos
@@ -60,9 +60,11 @@ hipótesis explícita antes de implementarse.
 
 | # | Fuente | URL | Selector de parseo | Formato numérico / fecha | Riesgo | Rol |
 |---|---|---|---|---|---|---|
-| A | LedgiFi (CFMITNIPSA) | `https://ledgifi.com/chile/fondos/fondo/9019` leída vía `https://r.jina.ai/<URL>`: **modo markdown** (sin `x-return-format`) y, si está bloqueado, **modo HTML** (`x-return-format: html`) — ver §4.1 | Fila de la tabla de series cuya primera celda nombra la serie `UNICA`/`ÚNICA`; columna `Valor cuota`, ubicada por encabezado. Fecha en la misma celda o en el texto de actualización (`"15 de octubre de 2026"`) | `$5.054,2279` → punto de miles, coma decimal, 4 decimales. Fecha en español, día-mes-año | HTTP directo responde **429 + "Vercel Security Checkpoint"** (challenge JS); el modo HTML del proxy a veces recibe esa misma página. Riesgo de cambio de layout, de rate limit del proxy o de caída del proxy | **Respaldo de CFMITNIPSA** (y única fuente de la serie de índice del backfill). Publica el **valor cuota oficial (NAV)**, no el cierre bursátil; entrega un solo punto por corrida |
+| A | LedgiFi (CFMITNIPSA) | `https://ledgifi.com/chile/fondos/fondo/9019` leída vía `https://r.jina.ai/<URL>`: **modo markdown** (sin `x-return-format`) y, si está bloqueado, **modo HTML** (`x-return-format: html`) — ver §4.1 | Fila de la tabla de series cuya primera celda nombra la serie `UNICA`/`ÚNICA`; columna `Valor cuota`, ubicada por encabezado. Fecha en la misma celda o en el texto de actualización (`"15 de octubre de 2026"`) | `$5.054,2279` → punto de miles, coma decimal, 4 decimales. Fecha en español, día-mes-año | HTTP directo responde **429 + "Vercel Security Checkpoint"** (challenge JS); el modo HTML del proxy a veces recibe esa misma página. Desde el **2026-12-22** el proxy devuelve **403** y la fuente quedó inutilizable para la cuota. Riesgo de cambio de layout, de rate limit del proxy o de caída del proxy | **Respaldo final de CFMITNIPSA** y **única fuente de la serie de índice del backfill**. Publica el **valor cuota oficial (NAV)**, no el cierre bursátil; entrega un solo punto por corrida |
 | B | Independencia (CFINRENTAS) | `https://www.aindependencia.cl/fondos/` (HTTP 200, HTML plano, ~334 KB) | JS inline `window.vfiChartData = {...}`; serie `"BOLSA"`; último par `[epoch_ms, precio]` | Precio flotante de 2 decimales. `epoch_ms` en **UTC** (ver §4.2) | **Serie congelada:** publica "Datos al cierre del día: 19/10/2026" desde el 2026-10-19. Rediseño del sitio o cambio de nombre/forma de la serie; la serie `"Valor Libro"` tiene otra escala y no debe usarse | **Respaldo de CFINRENTAS.** Si falta la serie `"BOLSA"`: el fondo falla ruidosamente, no se escribe punto. Entrega un solo punto por corrida |
-| C | Dividendera (primaria de ambos fondos) | `https://www.dividendera.cl/<NEMO>` (HTTP 200 directo, sin proxy ni captcha, 500-650 KB) — ver §4.3 | App Next.js: objetos `{"nemo":…,"fecha":"$D<YYYY-MM-DD>T…","cierre":…}` en los chunks `self.__next_f.push([1,"…"])`, con comillas escapadas o no; se devuelve **toda** la serie (2400+ cierres desde 2017), ascendente y sin duplicados | Número JSON con punto decimal y 2-4 decimales. La fecha `$D` ya es el día bursátil en hora de Chile: se usa el `YYYY-MM-DD` literal | Cambio de nemo o de layout del payload; página de bloqueo (`Vercel Security Checkpoint`) o cuerpo menor a 100 KB | 2 reintentos con backoff (5 s, 15 s). Si el nemo no aparece: el fondo falla ruidosamente con motivo accionable |
+| C | Dividendera (primaria de CFINRENTAS, tercera de CFMITNIPSA) | `https://www.dividendera.cl/<NEMO>` (HTTP 200 directo, sin proxy ni captcha, 500-650 KB) — ver §4.3 | App Next.js: objetos `{"nemo":…,"fecha":"$D<YYYY-MM-DD>T…","cierre":…}` en los chunks `self.__next_f.push([1,"…"])`, con comillas escapadas o no; se devuelve **toda** la serie (2400+ cierres desde 2017), ascendente y sin duplicados | Número JSON con punto decimal y 2-4 decimales. La fecha `$D` ya es el día bursátil en hora de Chile: se usa el `YYYY-MM-DD` literal | Cambio de nemo o de layout del payload; página de bloqueo (`Vercel Security Checkpoint`) o cuerpo menor a 100 KB. Desde el **2026-12-22** responde **429 Vercel Security Checkpoint** en todas las consultas | 2 reintentos con backoff (5 s, 15 s). Si el nemo no aparece: el fondo falla ruidosamente con motivo accionable |
+| D | TradingView (primaria de CFMITNIPSA) | `https://www.tradingview.com/symbols/<BOLSA>-<TICKER>/` (HTTP 200 directo con UA `fund-quotes/1.0`, ~300-340 KB) — ver §4.4 | Bloques `<script type="application/prs.init-data+json">` parseados con `json.loads`; recorrido recursivo del dict `daily_bar` (`close`, `time`). Se valida `pro_symbol` (`BCS:CFMITNIPSA`) y se descartan páginas de bloqueo o menores a 50 KB | `close` string (`"4851"` → `close_desde_decimal`). `time` epoch en **UTC**: `1798070400` → `2026-12-24` (no se convierte a hora de Chile). No se usa `trade.price` (intradía) | Cambio de layout/bloques, símbolo ausente o página de bloqueo (`Just a moment`, `Verifying...`, `Attention Required`). Hoy trae un solo `daily_bar` por corrida | **Primaria de CFMITNIPSA.** Entrega 1 punto (el último cierre BCS) por corrida |
+| E | StockAnalysis (respaldo de CFMITNIPSA) | `https://stockanalysis.com/quote/snse/<TICKER>/history/` y `.../<TICKER>/`, con User-Agent de navegador (HTTP 200, ~86-107 KB; con UA de Python responde 403) — ver §4.5 | Tabla de historial (columnas `Date`, `Close`, ubicadas por encabezado) parseada con `html.parser`; si no hay tabla, la ficha principal con el objeto `quote` (`td`, `p`) o `At close:` + precio visible | Fecha en inglés (`Dec 24, 2026`); precio con coma de miles (`4,851.00` → `4851.0`) | Cloudflare puede responder por IP; cambio de layout de la tabla | **Respaldo directo de CFMITNIPSA.** El historial devuelve ~50 cierres diarios (rellena huecos como 21-24 de diciembre); la ficha entrega 1 punto |
 
 **Cadena por fondo (orden de intento).** El CLI prueba la primaria; si lanza `FetchError` o
 `SourceError`, prueba la siguiente y reporta en la línea del fondo qué fuente se usó
@@ -71,17 +73,53 @@ fondo falla con **todos** los motivos.
 
 | Fondo | Cadena `fuente=` |
 |---|---|
-| `CFINRENTAS` | `dividendera:CFINRENTAS` → `aindependencia:bolsa` |
-| `CFMITNIPSA` | `dividendera:CFMITNIPSA` → `ledgifi:9019` |
+| `CFINRENTAS` | `dividendera:CFINRENTAS` → `aindependencia:bolsa` → `tradingview:BCS-CFINRENTAS` |
+| `CFMITNIPSA` | `tradingview:BCS-CFMITNIPSA` → `stockanalysis:CFMITNIPSA` → `dividendera:CFMITNIPSA` → `ledgifi:9019` |
 
-**Por qué dividendera es primaria de los dos fondos.** Dividendera publica el **cierre bursátil
-de la Bolsa de Santiago** con la **serie diaria completa** (2408 puntos en `CFINRENTAS` y 2418 en
-`CFMITNIPSA`, desde 2017 hasta el último cierre). La serie `BOLSA` de aindependencia es la misma
-serie, pero su sitio está congelado en el 2026-10-19; LedgiFi publica el **valor cuota oficial
-(NAV)** de `CFMITNIPSA`, que difiere ~0,15% del cierre bursátil (15-10: `5054,2279` vs `5046,8`).
-Con dividendera como primaria, ambos feeds quedan en la **misma convención** (cierre BCS) y con
-historia diaria real, lo que además habilita el catch-up y la siembra de §5.4. El ~0,15% frente al
-NAV es una diferencia de convención, no un error: el feed es una serie de precios de mercado.
+**Por qué cambió la primaria de CFMITNIPSA (2026-12-22).** Hasta el 2026-12-18 el feed tomaba la
+serie de dividendera; ese día `dividendera.cl` empezó a responder **429 Vercel Security Checkpoint**
+y el proxy `r.jina.ai` (LedgiFi) pasó a devolver **403**, de modo que CFMITNIPSA quedó sin fuente
+primaria ni respaldo operativo durante cuatro días. TradingView y StockAnalysis publican el mismo
+cierre bursátil BCS (verificado 2026-12-26: ambas fuentes dan **4.851,00** al **2026-12-24**), con
+HTTP 200 directo y sin challenge, así que TradingView es la primaria y StockAnalysis el respaldo
+directo; dividendera queda como tercer eslabón y LedgiFi al final (además de respaldo, es la única
+fuente de la serie de índice de §5.2, por eso se conserva en la cadena). CFINRENTAS mantiene
+dividendera como primaria y suma TradingView como último respaldo.
+
+**Por qué dividendera sigue siendo primaria de CFINRENTAS.** Dividendera publica el **cierre
+bursátil de la Bolsa de Santiago** con la **serie diaria completa** (2408 puntos en `CFINRENTAS`
+y 2418 en `CFMITNIPSA`, desde 2017 hasta el último cierre). La serie `BOLSA` de aindependencia es
+la misma serie, pero su sitio está congelado en el 2026-10-19; LedgiFi publica el **valor cuota
+oficial (NAV)** de `CFMITNIPSA`, que difiere ~0,15% del cierre bursátil (15-10: `5054,2279` vs
+`5046,8`). Con cierre BCS como convención, los feeds quedan en la **misma base** y con historia
+diaria real, lo que habilita el catch-up y la siembra de §5.4. El ~0,15% frente al NAV es una
+diferencia de convención, no un error: el feed es una serie de precios de mercado.
+
+### 4.4 Fuente D — TradingView (CFMITNIPSA, primaria; respaldo final de CFINRENTAS)
+
+- `GET https://www.tradingview.com/symbols/BCS-CFMITNIPSA/` responde 200 con el User-Agent del
+  proyecto. Se parsean **todos** los bloques `application/prs.init-data+json` con `json.loads`
+  (nunca `eval`) y se recorre el JSON buscando dicts `daily_bar`; se validan `pro_symbol`
+  (`BCS:CFMITNIPSA` para el símbolo `BCS-CFMITNIPSA`) y las firmas de bloqueo (`Just a moment`,
+  `Attention Required`, `Verifying...`). El precio es el `close` del bar (string → normalización
+  `REQ-ADP-003`) y la fecha es `time` epochs en UTC (`1798070400` → `2026-12-24`). No se usa
+  `trade.price`. Se rechaza un cuerpo menor a 50 KB. Hoy entrega 1 punto (el último cierre).
+- `BCS-CFINRENTAS` también responde con `daily_bar` (verificado al 2026-12-24), por eso se agregó
+  al final de la cadena de CFINRENTAS.
+- Evidencia verificada 2026-12-26: `daily_bar.close = "4851"`, `time = "1798070400"` →
+  `2026-12-24`, cierre `4851.0`; la página pesa 338 KB y no trae challenge.
+
+### 4.5 Fuente E — StockAnalysis (CFMITNIPSA, respaldo directo)
+
+- `GET https://stockanalysis.com/quote/snse/CFMITNIPSA/history/` con User-Agent de navegador
+  completo (con UA de Python responde 403) entrega la tabla diaria (`Date`, `Open`, `High`, `Low`,
+  `Close`, `Adj. Close`, `Change`, `Volume`), parseada con `html.parser` y columnas ubicadas por
+  encabezado. Devuelve ~50 cierres ascendentes (al 2026-12-24: `4.851,00`; 23: `4.851,00`;
+  22: `4.811,80`; 21: `4.827,00`), útiles para rellenar huecos.
+- Si el historial no es parseable se intenta la ficha principal
+  (`https://stockanalysis.com/quote/snse/CFMITNIPSA/`), que publica `At close: Dec 24, 2026` y el
+  precio en el objeto `quote` embebido (`td`, `p`) o en el texto visible. Si ambas fallan se lanza
+  `SourceError` nombrando lo que devolvió cada una.
 
 ### 4.1 Fuente A — LedgiFi (CFMITNIPSA, RUN 9019-0)
 
@@ -319,7 +357,8 @@ comportamiento histórico del pipeline: la siembra de historia es siempre una de
   de cuotas. Los RUN de los fondos son públicos y se pueden citar.
   Verificación manual en CI: `grep -rniE '\bRUT\b|[0-9]{1,2}\.[0-9]{3}\.[0-9]{3}-[0-9kK]|cartera|cuotas' docs fund_quotes`
   sin coincidencias.
-- **REQ-SEC-003** — Allowlist de dominios (`ledgifi.com`, `r.jina.ai`, `aindependencia.cl`), sin
+- **REQ-SEC-003** — Allowlist de dominios (`ledgifi.com`, `r.jina.ai`, `aindependencia.cl`,
+  `dividendera.cl`, `tradingview.com`, `stockanalysis.com`), sin
   seguir redirecciones fuera de ella, tickers validados con `^[A-Z0-9]{1,15}$`, sin `eval`.
   Se cubre con unit tests de `fetch.py`: (a) host fuera de la allowlist → error, sin emitir la
   petición; (b) redirección hacia otro dominio → error.
