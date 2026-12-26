@@ -23,7 +23,7 @@ from .backfill import BACKFILL_MAX, BACKFILL_MIN, BackfillError, construir_backf
 from .catalog import Fund
 from .fetch import FetchError
 from .quote import Quote
-from .sources import SourceError, aindependencia, dividendera, ledgifi
+from .sources import SourceError, aindependencia, dividendera, ledgifi, stockanalysis, tradingview
 from .sources.ledgifi import IndexPoint
 
 ZONA = ZoneInfo("America/Santiago")
@@ -35,6 +35,8 @@ ADAPTADORES = {
     "ledgifi": lambda _ref, con_indice: ledgifi.cargar(con_indice=con_indice),
     "aindependencia": lambda _ref, con_indice: aindependencia.cargar(con_indice=con_indice),
     "dividendera": lambda ref, con_indice: dividendera.cargar(ref, con_indice=con_indice),
+    "tradingview": lambda ref, con_indice: tradingview.cargar(ref, con_indice=con_indice),
+    "stockanalysis": lambda ref, con_indice: stockanalysis.cargar(ref, con_indice=con_indice),
 }
 
 # Raíz bajo la cual deben quedar todas las rutas de escritura (§9). Se detecta
