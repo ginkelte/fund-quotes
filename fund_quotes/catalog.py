@@ -46,11 +46,18 @@ FUNDS: tuple[Fund, ...] = (
         ticker="CFMITNIPSA",
         name="FM IT NOW S&P IPSA",
         run="9019-0",
-        # Dividendera entrega el cierre bursátil (BCS) completo —la misma serie
-        # histórica—, así que es la primaria; difiere ~0,15% del valor cuota
-        # oficial (NAV) que publica LedgiFi, que queda como respaldo.
-        sources=("dividendera:CFMITNIPSA", "ledgifi:9019"),
-        url="https://www.dividendera.cl/CFMITNIPSA",
+        # TradingView publica el cierre bursátil (BCS) diario y responde 200 sin
+        # captcha; StockAnalysis replica la misma serie y es el respaldo directo.
+        # Dividendera queda como tercer eslabón (hoy bloqueada con 429 Vercel) y
+        # LedgiFi al final: además de respaldo es la única fuente de la serie de
+        # índice que alimenta --backfill.
+        sources=(
+            "tradingview:BCS-CFMITNIPSA",
+            "stockanalysis:CFMITNIPSA",
+            "dividendera:CFMITNIPSA",
+            "ledgifi:9019",
+        ),
+        url="https://www.tradingview.com/symbols/BCS-CFMITNIPSA/",
         supports_backfill=True,
     ),
     Fund(
@@ -58,8 +65,13 @@ FUNDS: tuple[Fund, ...] = (
         name="FI Independencia Rentas Inmobiliarias",
         run="7014-9",
         # Misma serie BCS que dividendera; la serie BOLSA de aindependencia está
-        # congelada desde 2026-10-19 y se mantiene solo como respaldo.
-        sources=("dividendera:CFINRENTAS", "aindependencia:bolsa"),
+        # congelada desde 2026-10-19 y se mantiene como respaldo. TradingView
+        # (verificado con datos al 2026-12-24) queda como último respaldo.
+        sources=(
+            "dividendera:CFINRENTAS",
+            "aindependencia:bolsa",
+            "tradingview:BCS-CFINRENTAS",
+        ),
         url="https://www.dividendera.cl/CFINRENTAS",
         supports_backfill=False,
     ),

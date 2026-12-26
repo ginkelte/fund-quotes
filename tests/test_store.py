@@ -59,7 +59,7 @@ def test_ac13_el_contrato_incluye_currency_clp_y_name_del_catalogo():
     datos = json.loads(store.serialize(feed))
     assert datos["currency"] == "CLP"
     assert datos["name"] == "FM IT NOW S&P IPSA"
-    assert datos["source"] == "dividendera:CFMITNIPSA"
+    assert datos["source"] == "tradingview:BCS-CFMITNIPSA"
     assert datos["updated"] == "2026-10-15"
     assert datos["data"] == [{"date": "2026-10-15", "close": 5054.2279}]
 

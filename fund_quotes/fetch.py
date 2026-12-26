@@ -23,6 +23,12 @@ ALLOWED_HOSTS = frozenset(
         # Dividendera sirve la ficha de cada nemo con HTTP 200 directo.
         "dividendera.cl",
         "www.dividendera.cl",
+        # TradingView sirve la ficha del símbolo con HTTP 200 directo.
+        "tradingview.com",
+        "www.tradingview.com",
+        # StockAnalysis responde 200 con User-Agent de navegador.
+        "stockanalysis.com",
+        "www.stockanalysis.com",
     }
 )
 
@@ -37,6 +43,8 @@ USER_AGENT = "fund-quotes/1.0 (+https://github.com/ginkelte/fund-quotes)"
 _BLOQUEO_MARCAS = (
     "vercel security checkpoint",
     "just a moment",
+    "attention required",
+    "verifying...",
     "cf-chl",
 )
 
